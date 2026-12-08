@@ -71,6 +71,24 @@ describe('commandParser', () => {
       expect(result).toEqual({ index: 12, char: '\u201C' });
     });
 
+    it('should keep an inch mark inside a double-quoted question', () => {
+      const text = '"Is a 27\u2033 monitor enough?" Yes, No';
+      const result = findMatchingClosingQuote(text, 0, '"');
+      expect(result).toEqual({ index: 25, char: '"' });
+    });
+
+    it('should keep an inch mark inside a smart-quoted question', () => {
+      const text = '\u201CIs a 27\u2033 monitor enough?\u201D Yes, No';
+      const result = findMatchingClosingQuote(text, 0, '\u201C');
+      expect(result).toEqual({ index: 25, char: '\u201D' });
+    });
+
+    it('should fall back to any double quote when no conventional closing quote exists', () => {
+      const text = '\u00ABHello world" A, B';
+      const result = findMatchingClosingQuote(text, 0, '\u00AB');
+      expect(result).toEqual({ index: 12, char: '"' });
+    });
+
     it('should not close a double-quoted question with an apostrophe', () => {
       const text = '"What\'s up?" A, B';
       const result = findMatchingClosingQuote(text, 0, '"');

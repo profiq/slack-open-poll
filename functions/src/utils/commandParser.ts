@@ -40,27 +40,62 @@ export const SINGLE_QUOTES = [
 export const OPENING_QUOTES: readonly string[] = [...DOUBLE_QUOTES, ...SINGLE_QUOTES];
 
 /**
- * Quote characters that may close a question opened with the given quote.
- * Clients mix styles freely (e.g. `„question“`, `“question"`, `«question»`),
- * so any quote of the same family (double/single) is accepted as the closing one.
+ * Closing quotes that conventionally pair with each opening quote. These are
+ * tried first so that other quote-like characters inside the question, such as
+ * an inch mark in `"Is a 27″ monitor enough?"`, are kept as part of the text.
  */
-function closingQuotesFor(openingQuote: string): readonly string[] {
+const PREFERRED_CLOSING_QUOTES: Record<string, readonly string[]> = {
+  '"': ['"', '\u201D'],
+  '\u201C': ['\u201D', '"', '\u201C'],
+  '\u201D': ['\u201D', '"'],
+  '\u201E': ['\u201C', '\u201D', '"'],
+  '\u201F': ['\u201D', '"'],
+  '\u00AB': ['\u00BB'],
+  '\u00BB': ['\u00AB', '\u00BB'],
+  '\u2033': ['\u2033'],
+  '\u301D': ['\u301E', '\u301F'],
+  '\u301E': ['\u301E'],
+  '\u301F': ['\u301F'],
+  '\uFF02': ['\uFF02'],
+  "'": ["'", '\u2019'],
+  '\u2018': ['\u2019', "'"],
+  '\u2019': ['\u2019', "'"],
+  '\u201A': ['\u2018', '\u2019', "'"],
+  '\u201B': ['\u2019', "'"],
+  '\u2039': ['\u203A'],
+  '\u203A': ['\u2039', '\u203A'],
+};
+
+/**
+ * Any quote of the same family (double/single) as the opening quote. Used as a
+ * fallback when no conventional closing quote is found, since clients mix
+ * styles freely (e.g. `“question“`, `«question"`).
+ */
+function quoteFamilyOf(openingQuote: string): readonly string[] {
   if ((DOUBLE_QUOTES as readonly string[]).includes(openingQuote)) return DOUBLE_QUOTES;
   if ((SINGLE_QUOTES as readonly string[]).includes(openingQuote)) return SINGLE_QUOTES;
   return [openingQuote];
+}
+
+function findFirstOf(
+  text: string,
+  fromIndex: number,
+  chars: readonly string[]
+): { index: number; char: string } | null {
+  for (let i = fromIndex; i < text.length; i++) {
+    if (chars.includes(text[i])) {
+      return { index: i, char: text[i] };
+    }
+  }
+
+  return null;
 }
 
 /**
  * Find the first occurrence of any opening quote character
  */
 export function findFirstQuote(text: string): { index: number; char: string } | null {
-  for (let i = 0; i < text.length; i++) {
-    if (OPENING_QUOTES.includes(text[i])) {
-      return { index: i, char: text[i] };
-    }
-  }
-
-  return null;
+  return findFirstOf(text, 0, OPENING_QUOTES);
 }
 
 /**
@@ -71,15 +106,9 @@ export function findMatchingClosingQuote(
   startIndex: number,
   openingQuote: string
 ): { index: number; char: string } | null {
-  const possibleClosingQuotes = closingQuotesFor(openingQuote);
+  const preferred = PREFERRED_CLOSING_QUOTES[openingQuote] ?? [openingQuote];
 
-  for (let i = startIndex + 1; i < text.length; i++) {
-    if (possibleClosingQuotes.includes(text[i])) {
-      return { index: i, char: text[i] };
-    }
-  }
-
-  return null;
+  return findFirstOf(text, startIndex + 1, preferred) ?? findFirstOf(text, startIndex + 1, quoteFamilyOf(openingQuote));
 }
 
 /**

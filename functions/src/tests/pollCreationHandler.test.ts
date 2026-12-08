@@ -275,6 +275,14 @@ describe('parseCommand', () => {
       });
     });
 
+    it('should keep an inch mark inside the question', async () => {
+      const result = await parseCommand('"Is a 27\u2033 monitor enough?" Yes, No');
+      expect(result).toMatchObject({
+        question: 'Is a 27\u2033 monitor enough?',
+        options: ['Yes', 'No'],
+      });
+    });
+
     it('should parse command with smart quotes and flags', async () => {
       const result = await parseCommand('multiple limit 2 \u201CPick two?\u201D A, B, C');
       expect(result).toMatchObject({
