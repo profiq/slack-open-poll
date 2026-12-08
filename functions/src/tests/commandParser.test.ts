@@ -16,8 +16,13 @@ describe('commandParser', () => {
     });
 
     it('should find smart quotes', () => {
-      const result = findFirstQuote('Hello "world" test');
-      expect(result).toEqual({ index: 6, char: '"' });
+      const result = findFirstQuote('Hello \u201Cworld\u201D test');
+      expect(result).toEqual({ index: 6, char: '\u201C' });
+    });
+
+    it('should find low-9 (Czech/German) quotes', () => {
+      const result = findFirstQuote('Hello \u201Eworld\u201C test');
+      expect(result).toEqual({ index: 6, char: '\u201E' });
     });
 
     it('should find single quotes', () => {
@@ -49,15 +54,27 @@ describe('commandParser', () => {
     });
 
     it('should find matching smart closing quote for smart opening quote', () => {
-      const text = '"Hello world"';
-      const result = findMatchingClosingQuote(text, 0, '"');
-      expect(result).toEqual({ index: 12, char: '"' });
+      const text = '\u201CHello world\u201D';
+      const result = findMatchingClosingQuote(text, 0, '\u201C');
+      expect(result).toEqual({ index: 12, char: '\u201D' });
     });
 
     it('should find regular quote as closing for smart opening quote', () => {
-      const text = '"Hello world"';
-      const result = findMatchingClosingQuote(text, 0, '"');
+      const text = '\u201CHello world"';
+      const result = findMatchingClosingQuote(text, 0, '\u201C');
       expect(result).toEqual({ index: 12, char: '"' });
+    });
+
+    it('should accept a left smart quote as closing for a low-9 opening quote', () => {
+      const text = '\u201EHello world\u201C';
+      const result = findMatchingClosingQuote(text, 0, '\u201E');
+      expect(result).toEqual({ index: 12, char: '\u201C' });
+    });
+
+    it('should not close a double-quoted question with an apostrophe', () => {
+      const text = '"What\'s up?" A, B';
+      const result = findMatchingClosingQuote(text, 0, '"');
+      expect(result).toEqual({ index: 11, char: '"' });
     });
 
     it('should return null when no matching closing quote found', () => {
@@ -79,22 +96,41 @@ describe('commandParser', () => {
     });
 
     it('should extract text with smart quotes', () => {
-      const result = extractQuotedText('multiple "What is your favorite color?" Red, Blue');
+      const result = extractQuotedText('multiple \u201CWhat is your favorite color?\u201D Red, Blue');
       expect(result).toEqual({
         question: 'What is your favorite color?',
         beforeQuote: 'multiple',
         afterQuote: 'Red, Blue',
-        quotedSection: '"What is your favorite color?"',
+        quotedSection: '\u201CWhat is your favorite color?\u201D',
       });
     });
 
     it('should extract text with mixed quote types', () => {
-      const result = extractQuotedText('multiple "What is your favorite color?" Red, Blue');
+      const result = extractQuotedText('multiple \u201CWhat is your favorite color?" Red, Blue');
       expect(result).toEqual({
         question: 'What is your favorite color?',
         beforeQuote: 'multiple',
         afterQuote: 'Red, Blue',
-        quotedSection: '"What is your favorite color?"',
+        quotedSection: '\u201CWhat is your favorite color?"',
+      });
+    });
+
+    it.each([
+      ['low-9 / left (Czech, German)', '\u201E', '\u201C'],
+      ['two left smart quotes', '\u201C', '\u201C'],
+      ['guillemets', '\u00AB', '\u00BB'],
+      ['reversed guillemets', '\u00BB', '\u00AB'],
+      ['fullwidth quotes', '\uFF02', '\uFF02'],
+      ['double primes', '\u301D', '\u301E'],
+      ['single low-9 / left', '\u201A', '\u2018'],
+      ['single angle quotes', '\u2039', '\u203A'],
+    ])('should extract text with %s', (_label, open, close) => {
+      const result = extractQuotedText(`multiple ${open}What is your favorite color?${close} Red, Blue`);
+      expect(result).toEqual({
+        question: 'What is your favorite color?',
+        beforeQuote: 'multiple',
+        afterQuote: 'Red, Blue',
+        quotedSection: `${open}What is your favorite color?${close}`,
       });
     });
 
