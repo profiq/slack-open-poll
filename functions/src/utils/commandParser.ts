@@ -3,63 +3,99 @@
  */
 
 /**
- * Different types of quote characters that Slack might use
+ * Double-quote characters that Slack clients, OS autocorrect ("smart quotes")
+ * or non-English keyboards may produce instead of the ASCII `"`.
  */
-export const QUOTE_CHARS = {
-  REGULAR: '"',
-  SMART_LEFT: '\u201C',
-  SMART_RIGHT: '\u201D',
-  SINGLE: "'",
-  SINGLE_SMART_LEFT: '\u2018',
-  SINGLE_SMART_RIGHT: '\u2019',
-} as const;
-
-/**
- * All possible opening quote characters
- */
-export const OPENING_QUOTES = [
-  QUOTE_CHARS.REGULAR,
-  QUOTE_CHARS.SMART_LEFT,
-  QUOTE_CHARS.SINGLE,
-  QUOTE_CHARS.SINGLE_SMART_LEFT,
+export const DOUBLE_QUOTES = [
+  '"', // ASCII quotation mark
+  '\u201C', // “ left double quotation mark (iOS/macOS smart quotes)
+  '\u201D', // ” right double quotation mark
+  '\u201E', // „ double low-9 quotation mark (Czech, German, Polish, ...)
+  '\u201F', // ‟ double high-reversed-9 quotation mark
+  '\u00AB', // « left-pointing double angle quotation mark
+  '\u00BB', // » right-pointing double angle quotation mark
+  '\u2033', // ″ double prime
+  '\u301D', // 〝 reversed double prime quotation mark
+  '\u301E', // 〞 double prime quotation mark
+  '\u301F', // 〟 low double prime quotation mark
+  '\uFF02', // ＂ fullwidth quotation mark
 ] as const;
 
 /**
- * All possible closing quote characters
+ * Single-quote characters accepted around the question.
  */
-export const CLOSING_QUOTES = [
-  QUOTE_CHARS.REGULAR,
-  QUOTE_CHARS.SMART_RIGHT,
-  QUOTE_CHARS.SINGLE,
-  QUOTE_CHARS.SINGLE_SMART_RIGHT,
+export const SINGLE_QUOTES = [
+  "'", // ASCII apostrophe
+  '\u2018', // ‘ left single quotation mark
+  '\u2019', // ’ right single quotation mark
+  '\u201A', // ‚ single low-9 quotation mark
+  '\u201B', // ‛ single high-reversed-9 quotation mark
+  '\u2039', // ‹ single left-pointing angle quotation mark
+  '\u203A', // › single right-pointing angle quotation mark
 ] as const;
 
 /**
- * Map opening quotes to their corresponding closing quotes
+ * All characters that can open (or close) the quoted question
  */
-export const QUOTE_PAIRS: Record<string, string[]> = {
-  [QUOTE_CHARS.REGULAR]: [QUOTE_CHARS.REGULAR, QUOTE_CHARS.SMART_RIGHT],
-  [QUOTE_CHARS.SMART_LEFT]: [QUOTE_CHARS.SMART_RIGHT, QUOTE_CHARS.REGULAR],
-  [QUOTE_CHARS.SINGLE]: [QUOTE_CHARS.SINGLE, QUOTE_CHARS.SINGLE_SMART_RIGHT],
-  [QUOTE_CHARS.SINGLE_SMART_LEFT]: [QUOTE_CHARS.SINGLE_SMART_RIGHT, QUOTE_CHARS.SINGLE],
+export const OPENING_QUOTES: readonly string[] = [...DOUBLE_QUOTES, ...SINGLE_QUOTES];
+
+/**
+ * Closing quotes that conventionally pair with each opening quote. These are
+ * tried first so that other quote-like characters inside the question, such as
+ * an inch mark in `"Is a 27″ monitor enough?"`, are kept as part of the text.
+ */
+const PREFERRED_CLOSING_QUOTES: Record<string, readonly string[]> = {
+  '"': ['"', '\u201D'],
+  '\u201C': ['\u201D', '"', '\u201C'],
+  '\u201D': ['\u201D', '"'],
+  '\u201E': ['\u201C', '\u201D', '"'],
+  '\u201F': ['\u201D', '"'],
+  '\u00AB': ['\u00BB'],
+  '\u00BB': ['\u00AB', '\u00BB'],
+  '\u2033': ['\u2033'],
+  '\u301D': ['\u301E', '\u301F'],
+  '\u301E': ['\u301E'],
+  '\u301F': ['\u301F'],
+  '\uFF02': ['\uFF02'],
+  "'": ["'", '\u2019'],
+  '\u2018': ['\u2019', "'"],
+  '\u2019': ['\u2019', "'"],
+  '\u201A': ['\u2018', '\u2019', "'"],
+  '\u201B': ['\u2019', "'"],
+  '\u2039': ['\u203A'],
+  '\u203A': ['\u2039', '\u203A'],
 };
+
+/**
+ * Any quote of the same family (double/single) as the opening quote. Used as a
+ * fallback when no conventional closing quote is found, since clients mix
+ * styles freely (e.g. `“question“`, `«question"`).
+ */
+function quoteFamilyOf(openingQuote: string): readonly string[] {
+  if ((DOUBLE_QUOTES as readonly string[]).includes(openingQuote)) return DOUBLE_QUOTES;
+  if ((SINGLE_QUOTES as readonly string[]).includes(openingQuote)) return SINGLE_QUOTES;
+  return [openingQuote];
+}
+
+function findFirstOf(
+  text: string,
+  fromIndex: number,
+  chars: readonly string[]
+): { index: number; char: string } | null {
+  for (let i = fromIndex; i < text.length; i++) {
+    if (chars.includes(text[i])) {
+      return { index: i, char: text[i] };
+    }
+  }
+
+  return null;
+}
 
 /**
  * Find the first occurrence of any opening quote character
  */
 export function findFirstQuote(text: string): { index: number; char: string } | null {
-  let minIndex = Infinity;
-  let foundChar = '';
-
-  for (const quote of OPENING_QUOTES) {
-    const index = text.indexOf(quote);
-    if (index !== -1 && index < minIndex) {
-      minIndex = index;
-      foundChar = quote;
-    }
-  }
-
-  return minIndex === Infinity ? null : { index: minIndex, char: foundChar };
+  return findFirstOf(text, 0, OPENING_QUOTES);
 }
 
 /**
@@ -70,19 +106,9 @@ export function findMatchingClosingQuote(
   startIndex: number,
   openingQuote: string
 ): { index: number; char: string } | null {
-  const possibleClosingQuotes = QUOTE_PAIRS[openingQuote] || [openingQuote];
-  let minIndex = Infinity;
-  let foundChar = '';
+  const preferred = PREFERRED_CLOSING_QUOTES[openingQuote] ?? [openingQuote];
 
-  for (const closingQuote of possibleClosingQuotes) {
-    const index = text.indexOf(closingQuote, startIndex + 1);
-    if (index !== -1 && index < minIndex) {
-      minIndex = index;
-      foundChar = closingQuote;
-    }
-  }
-
-  return minIndex === Infinity ? null : { index: minIndex, char: foundChar };
+  return findFirstOf(text, startIndex + 1, preferred) ?? findFirstOf(text, startIndex + 1, quoteFamilyOf(openingQuote));
 }
 
 /**

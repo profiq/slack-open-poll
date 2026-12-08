@@ -226,7 +226,7 @@ describe('parseCommand', () => {
     });
 
     it('should parse command with smart quotes', async () => {
-      const result = await parseCommand('"What is your favorite color?" Red, Blue, Green');
+      const result = await parseCommand('\u201CWhat is your favorite color?\u201D Red, Blue, Green');
       expect(result).toEqual({
         question: 'What is your favorite color?',
         options: ['Red', 'Blue', 'Green'],
@@ -242,7 +242,7 @@ describe('parseCommand', () => {
     });
 
     it('should parse command with mixed quote types', async () => {
-      const result = await parseCommand('"What is your favorite color?" Red, Blue, Green');
+      const result = await parseCommand('\u201CWhat is your favorite color?" Red, Blue, Green');
       expect(result).toEqual({
         question: 'What is your favorite color?',
         options: ['Red', 'Blue', 'Green'],
@@ -254,6 +254,42 @@ describe('parseCommand', () => {
         help: false,
         info: false,
         create: false,
+      });
+    });
+
+    it('should parse command with Czech/German low-9 quotes', async () => {
+      const result = await parseCommand(
+        '\u201EJak\u00E1 je tvoje obl\u00EDben\u00E1 barva?\u201C \u010Cerven\u00E1, Modr\u00E1'
+      );
+      expect(result).toEqual({
+        question: 'Jak\u00E1 je tvoje obl\u00EDben\u00E1 barva?',
+        options: ['\u010Cerven\u00E1', 'Modr\u00E1'],
+        flags: [],
+        multiple: false,
+        maxVotes: 1,
+        custom: false,
+        anonymous: false,
+        help: false,
+        info: false,
+        create: false,
+      });
+    });
+
+    it('should keep an inch mark inside the question', async () => {
+      const result = await parseCommand('"Is a 27\u2033 monitor enough?" Yes, No');
+      expect(result).toMatchObject({
+        question: 'Is a 27\u2033 monitor enough?',
+        options: ['Yes', 'No'],
+      });
+    });
+
+    it('should parse command with smart quotes and flags', async () => {
+      const result = await parseCommand('multiple limit 2 \u201CPick two?\u201D A, B, C');
+      expect(result).toMatchObject({
+        question: 'Pick two?',
+        options: ['A', 'B', 'C'],
+        multiple: true,
+        maxVotes: 2,
       });
     });
 
